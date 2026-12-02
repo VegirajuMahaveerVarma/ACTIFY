@@ -1,4 +1,4 @@
-# ACTIFY — Focus Into Action
+# ACTIFY
 
 ACTIFY is a mobile-first productivity app intended to turn notes, screenshots, documents, and voice inputs into reviewed tasks, then help users prioritize and decide what to do next.
 
