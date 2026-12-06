@@ -1,70 +1,187 @@
 # ACTIFY
 
-ACTIFY is a mobile-first action-intelligence app designed to turn unstructured inputs into clear, reviewable tasks and help users decide what to do next.
+**Turn scattered inputs into clear next actions.**
 
-**Development stage:** early MVP / foundation. The default `main` branch contains a Flutter application shell, a FastAPI backend, Gemini-based task extraction with a local fallback, an in-memory task API, initial priority and scheduling service code, and a PostgreSQL-oriented schema. The end-to-end capture-to-action workflow is not complete yet.
+ACTIFY is a mobile-first action-intelligence app designed to help people capture tasks from everyday inputs, understand what needs attention, and decide what to do next.
 
-> This README describes what is present in the current `main` branch. A declared dependency, placeholder class, UI tile, or planned architecture component is not treated as a completed feature.
+> **Current stage:** Early MVP / foundation. This repository contains a Flutter mobile app, a FastAPI backend, an initial Gemini-powered task extraction service with a fallback, and early task-priority and scheduling code. The complete capture-to-action workflow is still under development.
 
-## Product goal
+## Product direction
 
-ACTIFY follows this intended workflow:
+ACTIFY aims to move beyond being another to-do list. Its core workflow is:
 
 `CAPTURE → UNDERSTAND → REVIEW → PRIORITIZE → PLAN → ACT → ADAPT`
 
-1. Capture an idea, reminder, or task.
-2. Extract structured task details from the input.
-3. Let the user review and correct the AI-generated draft.
-4. Save the confirmed task.
-5. Calculate an explainable priority.
-6. Build a schedule and recommend the next best action.
-7. Track progress and re-plan when things change.
+1. **Capture** — collect tasks from text first, then voice, images and documents.
+2. **Understand** — extract structured task details from unstructured input.
+3. **Review** — let the user correct and approve AI-generated suggestions.
+4. **Prioritize** — explain why a task deserves attention.
+5. **Plan** — create a realistic schedule and suggest the next best action.
+6. **Act** — help users make progress and track task status.
+7. **Adapt** — update the plan when priorities, availability or deadlines change.
 
-## Implementation status
+The user stays in control: AI suggestions are drafts, not actions taken without approval.
 
-Statuses below are based on the code in the default `main` branch.
+## Development status
 
-| Area | Status | Current implementation |
+This table describes the implementation currently present on the default `main` branch. It is not a list of intended features.
+
+| Component | Current status | Notes |
 | --- | --- | --- |
-| Flutter app foundation | Implemented | App entry point, Material app, theme, home screen, capture screen, task/schedule models and reusable widgets. |
-| Home dashboard | Partial / demo data | Shows three hard-coded sample tasks. Completion toggles update local widget state only; tasks are not loaded from the backend. |
-| Capture experience | UI only | Text, voice, image and document choices are displayed. The capture tiles do not yet submit or process user input. |
-| Flutter API client | Partial | An HTTP method calls `POST /api/ai/extract-task`, but it is not connected to the current capture screen. |
-| Camera helper | Scaffold only | An `image_picker` camera helper exists, but the UI does not invoke it and there is no upload/OCR pipeline. |
-| Voice helper | Scaffold only | A speech-to-text helper exists, but it is not wired into the capture flow or task extraction. |
-| FastAPI app and health endpoint | Implemented | AI, task and schedule routers are registered; `GET /health` returns service status. |
-| Gemini task extraction | Partial | Uses the Google Gen AI SDK when a key is configured. Missing keys or extraction/JSON errors fall back to a basic text-derived task draft. |
-| Task API | Partial / needs repair | Create and list endpoints use an in-memory list. The task creation call does not match the current priority-service function signature/return contract. |
-| Priority calculation | Partial / currently disconnected | A deterministic scoring function exists, but its inputs and integer return type do not match the task API's current call and expected dictionary fields. |
-| Scheduling | Partial / not exposed end-to-end | A basic sequential scheduling helper exists. The current schedule API endpoint still returns an empty schedule and `null` next action. |
-| Replanning | Placeholder | A replanning function exists, but it currently returns the existing schedule without resolving conflicts. |
-| Database | Schema and placeholders | SQL schema and Supabase package/client placeholders exist. Runtime persistence, migrations and repository/data-access integration are not complete. |
-| Authentication and authorization | Not implemented | Security validation is a placeholder; there is no verified sign-in flow or user-scoped API access. |
-| OCR and document parsing | Not implemented | No verified image/PDF text extraction pipeline is connected. |
-| Tests and CI | Configured; coverage is minimal | GitHub Actions defines backend pytest and Flutter analyze/test jobs. Current tests are basic contract checks; passing CI status must be verified in Actions. |
+| Flutter application foundation | Implemented | App entry point, theme, screens, models and reusable widgets exist. |
+| Home dashboard | Partial | Uses sample tasks; completion changes are local UI state. |
+| Capture screen | UI scaffold | Text, voice, image and document options are displayed but are not all connected to processing. |
+| Mobile API integration | Partial | An extraction request helper exists but is not yet wired through the complete capture experience. |
+| Camera and speech helpers | Scaffold | Helpers exist; there is no complete capture-to-task pipeline yet. |
+| FastAPI application | Implemented | Routers and health endpoint are registered. |
+| AI task extraction | Partial | Gemini extraction is available when configured; a basic fallback handles unavailable keys or extraction errors. |
+| Task API | Partial | Create/list use in-memory storage; service contracts and CRUD behavior need work. |
+| Priority service | Partial | An initial scoring function exists but is not correctly integrated with the task API. |
+| Scheduling and next action | Partial | A basic scheduling helper exists; the schedule endpoint does not yet expose a complete planning flow. |
+| Replanning | Placeholder | Current behavior does not resolve schedule conflicts. |
+| Database | Schema / placeholder | PostgreSQL-oriented schema and Supabase scaffolding exist; persistence is not integrated. |
+| Authentication | Not implemented | No complete sign-in or user-scoped authorization flow. |
+| OCR and document parsing | Not implemented | No connected image/PDF extraction pipeline. |
+| Automated tests | Minimal | Basic checks exist; broader behavior and integration coverage are required. |
+| CI | Configured | GitHub Actions includes backend and Flutter checks; verify actual run results in Actions. |
+
+## Development roadmap
+
+The roadmap is ordered by dependencies. Finish and verify each milestone before expanding the product surface. Checkboxes represent planned work and should only be marked complete after implementation and validation.
+
+### Milestone 0 — Stabilize the foundation
+
+**Goal:** Make the existing backend predictable and testable.
+
+- [ ] Inspect and document the current API contracts and data models.
+- [ ] Fix the task-creation / priority-service contract mismatch.
+- [ ] Define a consistent task schema, validation rules, stable IDs and timestamps.
+- [ ] Add backend tests for task creation, listing, validation and priority edge cases.
+- [ ] Improve error handling and configuration validation.
+- [ ] Run backend tests and Flutter analysis/tests from a clean checkout.
+- [ ] Fix all failures in the existing CI workflow.
+
+**Exit criteria:** Core backend tests pass; task and priority services agree on inputs and outputs; CI is green on the default branch.
+
+### Milestone 1 — Deliver the first end-to-end text workflow
+
+**Goal:** A user can enter text and turn it into a saved, reviewable task.
+
+- [ ] Implement the text capture submission flow in Flutter.
+- [ ] Connect the screen to the FastAPI extraction endpoint.
+- [ ] Show loading, success, empty and error states.
+- [ ] Present extracted task fields as an editable draft.
+- [ ] Require user confirmation before saving.
+- [ ] Implement task create, list, update, complete/reopen and delete endpoints.
+- [ ] Replace dashboard demo data with API-backed tasks.
+- [ ] Add integration tests for capture → extraction → review → save → dashboard.
+
+**Exit criteria:** A user can create a task from text, review and edit the result, save it, see it on the dashboard and change its status after restarting the app only once persistence is introduced in Milestone 3. Until then, document the in-memory limitation.
+
+### Milestone 2 — Make prioritization and planning useful
+
+**Goal:** ACTIFY can explain what matters next and build a usable plan.
+
+- [ ] Define priority inputs such as urgency, importance, deadline, estimated effort and user preference.
+- [ ] Normalize inputs and document the scoring logic and weights.
+- [ ] Return a score, priority level and human-readable explanation.
+- [ ] Add deterministic tie-breaking and tests for boundary cases.
+- [ ] Connect priority calculation to task APIs and dashboard UI.
+- [ ] Connect scheduling to the schedule API.
+- [ ] Add availability, duration and deadline constraints.
+- [ ] Return a concrete Next Best Action with a brief explanation.
+- [ ] Implement replanning when task status or availability changes.
+- [ ] Test conflicts, overdue tasks, missing estimates and unschedulable tasks.
+
+**Exit criteria:** Priority and schedule results are deterministic, explainable, tested and visible through the app; replanning changes the schedule when relevant inputs change.
+
+### Milestone 3 — Add persistence and secure user accounts
+
+**Goal:** Store user data reliably and isolate it between accounts.
+
+- [ ] Choose and document the database integration approach (Supabase / PostgreSQL).
+- [ ] Create versioned database migrations and a data-access layer.
+- [ ] Replace in-memory task storage with persistent storage.
+- [ ] Add authentication and protected API routes.
+- [ ] Enforce user ownership on every task and schedule query.
+- [ ] Configure database row-level security where applicable.
+- [ ] Add authorization and data-isolation tests.
+- [ ] Document environment variables, local setup, migrations and backup expectations.
+
+**Exit criteria:** Tasks survive restarts; unauthenticated access is rejected; users cannot read or modify another user's data; migrations can be applied reproducibly.
+
+### Milestone 4 — Expand capture beyond text
+
+**Goal:** Support additional input types without creating separate task workflows.
+
+- [ ] Add image selection and upload with file validation and size limits.
+- [ ] Integrate OCR for supported image formats.
+- [ ] Add PDF/document text extraction with page-level error handling.
+- [ ] Add voice capture and speech-to-text.
+- [ ] Route extracted text from every source through the same review-and-confirm experience.
+- [ ] Preserve source metadata where useful.
+- [ ] Handle low-confidence extraction and ask the user to correct uncertain fields.
+- [ ] Add duplicate detection and tests for malformed or unsupported files.
+
+**Exit criteria:** Text, image, document and voice inputs all produce editable drafts through a shared workflow, with clear failures and no silent task creation.
+
+### Milestone 5 — Improve everyday productivity
+
+**Goal:** Make the core experience dependable for regular use.
+
+- [ ] Add reminders and recurring tasks.
+- [ ] Add subtasks and task dependencies.
+- [ ] Add projects, labels, search and filters.
+- [ ] Add offline access and a documented synchronization/conflict strategy.
+- [ ] Explore calendar integration.
+- [ ] Add progress summaries and workload insights.
+- [ ] Add data export and account/data deletion.
+- [ ] Improve accessibility, responsive layouts and performance.
+- [ ] Document deployment, observability, backups and recovery.
+
+**Exit criteria:** Core workflows are usable and accessible, data can be exported/deleted, and operational setup is documented.
+
+## Immediate next steps
+
+Work on these in order; avoid starting OCR, voice or calendar work before the first vertical slice is reliable.
+
+1. **Audit contracts:** inspect task schemas, API routes and service function signatures.
+2. **Repair task creation:** align priority inputs/outputs and cover the path with tests.
+3. **Complete task CRUD:** establish stable task IDs and predictable API responses.
+4. **Connect text capture:** wire the mobile screen to extraction and show an editable draft.
+5. **Add confirmation and persistence boundary:** save only after user approval; keep the current in-memory limitation visible until database work is done.
+6. **Connect the dashboard:** replace sample data with tasks from the API.
+7. **Verify continuously:** run tests, static analysis and CI after each meaningful change.
+
+## Product principles
+
+- **User confirmation first:** generated tasks remain drafts until approved.
+- **No invented details:** do not fabricate deadlines, durations or commitments.
+- **Explainable intelligence:** show why a priority or next action was suggested.
+- **Graceful degradation:** the app should communicate when AI or network services are unavailable.
+- **Privacy by design:** protect credentials and user data; enforce authorization at the backend.
+- **One workflow, many inputs:** different capture sources should converge on the same review and task-management flow.
+- **Build in verified increments:** do not label placeholders or planned work as shipped functionality.
 
 ## Repository structure
 
 ```text
 ACTIFY/
-├── .github/workflows/ci.yml
+├── .github/workflows/       # CI workflows
 ├── ai/
 │   ├── prompts/
 │   └── schemas/
 ├── backend/
 │   ├── app/
 │   │   ├── api/             # AI, task and schedule endpoints
-│   │   ├── core/            # Configuration and security placeholder
-│   │   ├── database/        # Supabase adapter placeholder
-│   │   └── services/        # Gemini, priority, scheduling and replanning
+│   │   ├── core/            # Configuration and security
+│   │   ├── database/        # Database integration
+│   │   └── services/        # Extraction, priority and planning
 │   ├── README.md
 │   └── requirements.txt
 ├── database/
 │   └── schema.sql
-├── docs/
-│   ├── api.md
-│   ├── architecture.md
-│   └── demo.md
+├── docs/                    # Architecture, API and demo docs
 ├── mobile/
 │   ├── lib/
 │   │   ├── app/
@@ -80,87 +197,32 @@ ACTIFY/
     └── backend/
 ```
 
-## Pending work
-
-### P0 — Make the existing MVP reliable
-
-- [ ] Fix the task/priority service contract: agree on score inputs, output shape and return type, then update the API and tests together.
-- [ ] Add task validation and stable IDs; implement update, complete/reopen and delete endpoints.
-- [ ] Connect the Flutter app to the backend with environment-specific API base URLs.
-- [ ] Build the first usable text-capture flow: enter text, submit for extraction, show the draft and handle loading/errors.
-- [ ] Add a review-and-confirm screen before saving extracted tasks.
-- [ ] Replace hard-coded dashboard tasks with API-backed task data and loading, empty, error and retry states.
-- [ ] Expand tests beyond the current minimal contract checks; cover extraction fallback, task CRUD, priority edge cases and the mobile flow.
-- [ ] Run the GitHub Actions jobs and fix failures on a clean checkout.
-
-### P1 — Complete the action-intelligence loop
-
-- [ ] Implement a real priority model with documented inputs, normalization, weights, explanations and deterministic tie-breaking.
-- [ ] Connect the scheduling helper to the schedule API and return a real Next Best Action.
-- [ ] Add time-window, duration and conflict constraints to scheduling.
-- [ ] Implement meaningful replanning when tasks or availability change.
-- [ ] Integrate Supabase/PostgreSQL persistence with migrations and a data-access layer.
-- [ ] Add authentication, protected API routes, user-scoped queries and row-level security.
-- [ ] Add configuration validation, request limits, timeouts and safe error handling.
-
-### P2 — Expand capture sources
-
-- [ ] Wire camera/image selection into the capture experience.
-- [ ] Add OCR for supported images and PDFs, retaining source references and handling low-confidence results.
-- [ ] Wire voice recording/transcription into the same reviewable task workflow.
-- [ ] Add document import, file validation, size limits and multi-page processing.
-- [ ] Add duplicate detection across text, image, document and voice inputs.
-
-### P3 — Product completeness
-
-- [ ] Reminders, recurring tasks, subtasks and dependencies.
-- [ ] Projects, tags, search and filters.
-- [ ] Offline task access and synchronization/conflict handling.
-- [ ] Calendar integration.
-- [ ] Progress summaries and workload insights.
-- [ ] Data export and account/data deletion.
-- [ ] Accessibility, responsive layouts and performance testing.
-- [ ] Deployment, database migration, backup and recovery documentation.
-
-## Recommended implementation order
-
-1. Repair the task/priority contract and add meaningful backend tests.
-2. Complete task CRUD and verify the API through Swagger UI.
-3. Implement the text capture → extraction → review → save flow.
-4. Replace dashboard demo data with API-backed tasks.
-5. Connect priority, scheduling and Next Best Action end-to-end.
-6. Add database persistence, authentication and user-level access controls.
-7. Integrate image/document OCR and then voice capture.
-8. Expand into reminders, calendar, offline sync and analytics.
-
-Keep the first vertical slice reliable before expanding to OCR, voice or calendar features.
-
 ## Technology stack
 
-| Layer | Technology | Role / status |
+| Layer | Technology | Purpose |
 | --- | --- | --- |
-| Mobile | Flutter, Dart | Mobile application |
-| State management | Provider | Dependency declared; broader state-management flow is not yet established |
-| Backend | Python, FastAPI, Pydantic | REST API and request validation |
-| AI | Google Gen AI SDK, Gemini | Structured task extraction from text |
-| Database target | Supabase, PostgreSQL | Planned persistent storage; integration is placeholder-level |
-| Mobile networking | `http` | Backend HTTP client |
-| Capture packages | `image_picker`, `speech_to_text` | Helper scaffolds exist; capture flow is not wired |
-| Testing | pytest, Flutter test, flutter analyze | Automated checks |
-| CI | GitHub Actions | Backend and Flutter workflows |
+| Mobile | Flutter, Dart | Cross-platform mobile application |
+| State management | Provider | Declared mobile state-management dependency |
+| Backend | Python, FastAPI, Pydantic | REST API and request/response validation |
+| AI | Google Gen AI SDK, Gemini | Structured task extraction |
+| Database target | Supabase, PostgreSQL | Planned persistent storage |
+| Networking | Dart `http` | Mobile-to-backend requests |
+| Capture packages | `image_picker`, `speech_to_text` | Planned image and voice capture integrations |
+| Testing | pytest, Flutter test, flutter analyze | Backend and mobile validation |
+| CI | GitHub Actions | Automated checks |
 
-## Local development
+## Run locally
 
 ### Prerequisites
 
 - Git
-- Python 3.11 (the CI workflow uses Python 3.11)
-- Flutter SDK on the stable channel and its bundled Dart SDK
-- A Gemini API key for live Gemini extraction (the fallback works without one)
+- Python 3.11 (the current CI workflow uses Python 3.11)
+- Flutter SDK on the stable channel
+- Gemini API key for live Gemini extraction (the fallback can run without it)
 
-Supabase credentials are not required for the current placeholder implementation.
+Database credentials are not required for the current in-memory implementation.
 
-### Backend setup
+### Backend
 
 From the repository root, in PowerShell:
 
@@ -173,16 +235,14 @@ Copy-Item .env.example .env
 uvicorn app.main:app --reload
 ```
 
-The API is available at:
-
 - Health check: http://127.0.0.1:8000/health
 - Swagger UI: http://127.0.0.1:8000/docs
 
-Add your Gemini API key to `backend/.env` for live extraction. Without a configured key, the extraction service returns a fallback draft. Never commit real credentials.
+Add your Gemini key to `backend/.env` for live extraction. Never commit real credentials.
 
-### Mobile setup
+### Mobile
 
-In a separate terminal, from the repository root:
+In a separate terminal:
 
 ```powershell
 cd mobile
@@ -192,7 +252,7 @@ flutter test
 flutter run
 ```
 
-Configure the backend base URL for the target device. Android emulators commonly use `10.0.2.2` to reach the host machine; a physical device needs a reachable LAN address.
+Configure the backend base URL for your target device. Android emulators commonly use `10.0.2.2` to reach the host machine; a physical device needs a reachable LAN address.
 
 ### Backend tests
 
@@ -203,36 +263,20 @@ python -m pip install -r backend/requirements.txt pytest
 python -m pytest tests/backend tests/ai
 ```
 
-Run the same checks locally before opening or merging a pull request. GitHub Actions is configured to run these backend checks and the Flutter analyze/test jobs.
+Run relevant checks before opening or merging a pull request.
 
-## Pull request status
+## Contributing
 
-Checked against GitHub on 5 December 2026. Open pull requests are not part of the default `main` branch until merged.
+Contributions should be small, testable and aligned with the current milestone.
 
-### Open
-
-- [PR #1 — Improve ACTIFY MVP dashboard, capture flow, and backend task scoring](https://github.com/VegirajuMahaveerVarma/ACTIFY/pull/1)
-- [PR #2 — Add a subtle hacker-inspired ACTIFY theme](https://github.com/VegirajuMahaveerVarma/ACTIFY/pull/2)
-- [PR #3 — Build ACTIFY action-intelligence MVP loop](https://github.com/VegirajuMahaveerVarma/ACTIFY/pull/3)
-
-### Merged
-
-- [PR #4 — Add description for Offline Intelligence System](https://github.com/VegirajuMahaveerVarma/ACTIFY/pull/4)
-- [PR #5 — Fix punctuation in project description](https://github.com/VegirajuMahaveerVarma/ACTIFY/pull/5)
-
-Review PR changes and CI checks before treating proposed work as implemented in `main`.
-
-## Product principles
-
-- AI output should remain a reviewable draft; users decide what gets saved.
-- Never invent deadlines or task details that the user did not provide.
-- Make priority recommendations explainable and deterministic.
-- Keep credentials out of source control and logs.
-- Enforce user-level access before storing or returning personal task data.
-- Provide clear fallbacks when AI or external services are unavailable.
+1. Check the roadmap and existing issues before starting work.
+2. Open or comment on an issue for substantial changes.
+3. Keep pull requests focused and include tests for behavior changes.
+4. Update documentation when API contracts, setup steps or product behavior change.
+5. Do not commit API keys, credentials, generated build files or local environment folders.
 
 ## Project
 
 **Built by Quantum Coders**
 
-ACTIFY — Capture less chaos. Create more momentum.
+*ACTIFY — Capture less chaos. Create more momentum.*
