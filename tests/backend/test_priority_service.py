@@ -25,8 +25,9 @@ def test_priority_clamps_out_of_range_values():
         dependency_count=-3,
     )
 
-    assert result["score"] == 35
-    assert result["label"] == "low"
+    # importance=100, effort=100, and remaining progress=100
+    assert result["score"] == 50
+    assert result["label"] == "medium"
 
 
 def test_approaching_deadline_increases_priority():
