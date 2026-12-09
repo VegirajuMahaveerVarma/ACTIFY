@@ -1,42 +1,35 @@
 # ACTIFY API
 
-The API is an early MVP. Task records currently live in process memory and are cleared when the backend restarts. Authentication and persistent storage are not implemented.
+The API is an early MVP. Tasks currently live in process memory and are cleared when the backend restarts. Authentication and persistent storage are not implemented.
 
 ## Health
 
 `GET /health`
 
-Returns:
-
-```json
-{"status": "ok", "service": "actify-api"}
-```
+Returns `{"status": "ok", "service": "actify-api"}`.
 
 ## AI task extraction
 
 `POST /api/ai/extract-task`
 
-Request:
+Request: `{"input": "Complete the DAA assignment by Friday"}`.
 
-```json
-{"input": "Complete the DAA assignment by Friday"}
-```
-
-Returns an extracted task draft. When Gemini is unavailable or not configured, the backend returns a basic fallback draft. The fallback does not claim to understand deadlines or infer missing details.
+Returns an extracted task draft. When Gemini is unavailable or not configured, the backend returns a basic fallback draft. Review extracted details before saving; the fallback does not infer missing commitments.
 
 ## Tasks
 
-### List tasks
+All task routes use `/api/tasks`.
 
-`GET /api/tasks/`
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/` | List all in-memory tasks |
+| POST | `/` | Create a task and calculate priority |
+| GET | `/{task_id}` | Retrieve one task |
+| PATCH | `/{task_id}` | Update supplied task fields |
+| DELETE | `/{task_id}` | Delete a task |
+| POST | `/score` | Calculate priority without saving |
 
-Returns `{"tasks": [...]}`.
-
-### Create task
-
-`POST /api/tasks/`
-
-Example request:
+### Create example
 
 ```json
 {
@@ -52,27 +45,33 @@ Example request:
 }
 ```
 
-The response contains the created task, a generated UUID, pending status, and an explainable priority result. The current implementation stores the task in an in-memory list.
+Task creation returns a UUID, status, creation timestamp, priority score (0-100), priority label (low/medium/high), and explanation.
 
-Validation:
-- title: 1-200 characters
+### Update example
+
+```json
+{"progress": 100, "status": "completed"}
+```
+
+Updates accept only supplied fields. Progress at 100 automatically marks the task completed. Valid statuses are `pending`, `in_progress`, and `completed`. Priority is recalculated after an update.
+
+### Validation
+
+- title: non-blank, 1-200 characters
 - description: at most 2,000 characters
 - estimated_minutes: 1-1,440
 - importance and progress: 0-100
 - dependency_count: non-negative integer
 
-### Score a task
-
-`POST /api/tasks/score`
-
-Accepts the same task fields and returns `score` (0-100), `label` (low/medium/high), and a human-readable `reason`. The score is deterministic for the same inputs except that deadline urgency depends on the current time.
+Unknown task IDs return HTTP 404; invalid input returns HTTP 422.
 
 ## Schedule
 
-`GET /api/schedule/`
+`GET /api/schedule/` currently returns an empty schedule. Scheduling is not yet connected to stored tasks.
 
-Currently returns an empty schedule and no next-best action. The scheduling helper is not yet connected to this endpoint.
+## Known limitations / next work
 
-## Not implemented yet
-
-Task update/delete/status endpoints, persistence, authentication, per-user authorization, and a complete scheduling API remain future work.
+- In-memory task storage is temporary and not suitable for multiple workers.
+- Authentication and per-user authorization are not implemented.
+- Supabase/PostgreSQL persistence and migrations remain pending.
+- Scheduling endpoint integration and mobile task-management screens remain pending.
