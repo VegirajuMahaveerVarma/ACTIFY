@@ -14,14 +14,14 @@ def clear_tasks():
     _TASKS.clear()
 
 
-def test_create_and_list_task():
-    response = client.post(
-        "/api/tasks/",
-        json={"title": "Finish assignment", "importance": 80},
-    )
-
+def create_sample_task():
+    response = client.post("/api/tasks/", json={"title": "Finish assignment"})
     assert response.status_code == 200
-    task = response.json()["task"]
+    return response.json()["task"]
+
+
+def test_create_and_list_task():
+    task = create_sample_task()
     assert task["title"] == "Finish assignment"
     assert task["id"]
     assert task["priority_label"] in {"low", "medium", "high"}
@@ -32,14 +32,52 @@ def test_create_and_list_task():
     assert listed.json()["tasks"][0]["id"] == task["id"]
 
 
-def test_task_title_cannot_be_empty():
-    response = client.post("/api/tasks/", json={"title": "   "})
-    assert response.status_code == 422
+def test_task_title_cannot_be_empty_or_whitespace():
+    for title in ("", "   "):
+        response = client.post("/api/tasks/", json={"title": title})
+        assert response.status_code == 422
 
 
 def test_task_duration_must_be_positive():
     response = client.post(
-        "/api/tasks/",
-        json={"title": "Invalid duration", "estimated_minutes": 0},
+        "/api/tasks/", json={"title": "Invalid duration", "estimated_minutes": 0}
     )
     assert response.status_code == 422
+
+
+def test_get_update_and_complete_task():
+    task = create_sample_task()
+    task_id = task["id"]
+
+    fetched = client.get(f"/api/tasks/{task_id}")
+    assert fetched.status_code == 200
+
+    updated = client.patch(
+        f"/api/tasks/{task_id}",
+        json={"title": "Updated assignment", "progress": 100},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["task"]["title"] == "Updated assignment"
+    assert updated.json()["task"]["status"] == "completed"
+
+
+def test_update_rejects_invalid_status():
+    task = create_sample_task()
+    response = client.patch(
+        f"/api/tasks/{task['id']}", json={"status": "unknown"}
+    )
+    assert response.status_code == 422
+
+
+def test_delete_task_and_return_404_afterwards():
+    task = create_sample_task()
+    task_id = task["id"]
+
+    deleted = client.delete(f"/api/tasks/{task_id}")
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
+    assert client.get(f"/api/tasks/{task_id}").status_code == 404
+
+
+def test_unknown_task_returns_404():
+    assert client.get("/api/tasks/missing").status_code == 404
