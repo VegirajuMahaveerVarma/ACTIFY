@@ -1,8 +1,42 @@
-import 'package:flutter/material.dart';
-import '../../app/theme.dart';
+import 'dart:convert';
 
-class CaptureScreen extends StatelessWidget {
-  const CaptureScreen({super.key});
+import 'package:flutter/material.dart';
+
+import '../../app/theme.dart';
+import '../../services/api_service.dart';
+
+class CaptureScreen extends StatefulWidget {
+  const CaptureScreen({super.key, this.apiService});
+
+  final ApiService? apiService;
+
+  @override
+  State<CaptureScreen> createState() => _CaptureScreenState();
+}
+
+class _CaptureScreenState extends State<CaptureScreen> {
+  late final ApiService _api;
+  final TextEditingController _inputController = TextEditingController();
+  bool _isSubmitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _api = widget.apiService ??
+        ApiService(
+          baseUrl: const String.fromEnvironment(
+            'ACTIFY_API_URL',
+            defaultValue: 'http://10.0.2.2:8000',
+          ),
+        );
+  }
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,108 +52,210 @@ class CaptureScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         children: [
-          Text(
-            'Start anywhere.',
-            style: Theme.of(context).textTheme.headlineLarge,
-          ),
+          Text('Start anywhere.',
+              style: Theme.of(context).textTheme.headlineLarge),
           const SizedBox(height: 10),
           Text(
-            'Choose a simple way to get it out of your head.',
+            'Write what is on your mind. ACTIFY will turn it into a draft for you to review.',
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: ActifyTheme.textMuted,
-            ),
-          ),
-          const SizedBox(height: 26),
-          const _CaptureTile(
-            icon: Icons.edit_note_rounded,
-            title: 'Write a note',
-            subtitle: 'Capture an idea, task, or reminder',
-          ),
-          const _CaptureTile(
-            icon: Icons.mic_none_rounded,
-            title: 'Record a voice note',
-            subtitle: 'Describe what needs to get done',
-          ),
-          const _CaptureTile(
-            icon: Icons.image_outlined,
-            title: 'Add a screenshot',
-            subtitle: 'Keep details from an image in one place',
-          ),
-          const _CaptureTile(
-            icon: Icons.document_scanner_outlined,
-            title: 'Scan a document',
-            subtitle: 'Assignments, notices, and paper notes',
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              color: ActifyTheme.surface,
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: ActifyTheme.outline),
-            ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.info_outline_rounded,
-                    color: ActifyTheme.textMuted, size: 19),
-                SizedBox(width: 11),
-                Expanded(
-                  child: Text(
-                    'These options are the capture interface. Camera, OCR, voice recording, and import processing require their respective integrations.',
-                    style: TextStyle(
-                      color: ActifyTheme.textMuted,
-                      fontSize: 12,
-                      height: 1.5,
-                    ),
-                  ),
+                  color: ActifyTheme.textMuted,
                 ),
-              ],
+          ),
+          const SizedBox(height: 24),
+          TextField(
+            key: const Key('capture_input'),
+            controller: _inputController,
+            minLines: 5,
+            maxLines: 8,
+            decoration: const InputDecoration(
+              hintText: 'e.g. Finish the ML assignment by Friday...',
+              alignLabelWithHint: true,
             ),
+          ),
+          const SizedBox(height: 14),
+          if (_error != null) ...[
+            Text(
+              _error!,
+              key: const Key('capture_error'),
+              style: const TextStyle(color: ActifyTheme.danger, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+          ],
+          FilledButton.icon(
+            key: const Key('extract_task_button'),
+            onPressed: _isSubmitting ? null : _extractTask,
+            icon: _isSubmitting
+                ? const SizedBox(
+                    width: 17,
+                    height: 17,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome_rounded, size: 18),
+            label: Text(_isSubmitting ? 'Understanding...' : 'Understand note'),
+          ),
+          const SizedBox(height: 24),
+          const _CaptureInfo(
+            icon: Icons.shield_outlined,
+            text: 'Nothing is saved until you review and confirm the task.',
           ),
         ],
       ),
     );
   }
+
+  Future<void> _extractTask() async {
+    final input = _inputController.text.trim();
+    if (input.isEmpty) {
+      setState(() => _error = 'Write a note before continuing.');
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    try {
+      final result = await _api.extractTask(input);
+      if (!mounted) return;
+      final extracted = result['task'] is Map
+          ? Map<String, dynamic>.from(result['task'] as Map)
+          : result;
+      final title = (extracted['title'] ?? extracted['task'] ?? input)
+          .toString()
+          .trim();
+      if (title.isEmpty) {
+        throw const FormatException(
+          'No task title was found. Please edit your note.',
+        );
+      }
+      await _reviewAndSave({
+        'title': title,
+        if (extracted['description'] != null)
+          'description': extracted['description'].toString(),
+        if (extracted['deadline'] != null)
+          'deadline': extracted['deadline'].toString(),
+        'estimated_minutes':
+            (extracted['estimated_minutes'] as num?)?.toInt() ?? 30,
+        'importance': (extracted['importance'] as num?)?.toInt() ?? 50,
+        'source': 'text',
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Could not understand this note. $error');
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _reviewAndSave(Map<String, dynamic> draft) async {
+    final titleController =
+        TextEditingController(text: draft['title'] as String);
+    final descriptionController = TextEditingController(
+      text: draft['description'] as String? ?? '',
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Review task'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('review_title'),
+                controller: titleController,
+                decoration: const InputDecoration(labelText: 'Task title'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descriptionController,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: 'Description'),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Check the details. You can edit them before saving.',
+                style: TextStyle(color: ActifyTheme.textMuted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirm_save_task'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirm and save'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final title = titleController.text.trim();
+      if (title.isEmpty) {
+        setState(() => _error = 'A task title cannot be empty.');
+      } else {
+        final payload = Map<String, dynamic>.from(draft)
+          ..['title'] = title
+          ..['description'] = descriptionController.text.trim().isEmpty
+              ? null
+              : descriptionController.text.trim();
+        try {
+          await _api.createTask(payload);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Task saved.')),
+            );
+            Navigator.pop(context, true);
+          }
+        } catch (error) {
+          if (mounted) setState(() => _error = 'Could not save task. $error');
+        }
+      }
+    }
+    titleController.dispose();
+    descriptionController.dispose();
+  }
 }
 
-class _CaptureTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
+class _CaptureInfo extends StatelessWidget {
+  const _CaptureInfo({required this.icon, required this.text});
 
-  const _CaptureTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
+  final IconData icon;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-        leading: Icon(icon, color: ActifyTheme.textMuted, size: 24),
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Text(
-            subtitle,
-            style: const TextStyle(
-              color: ActifyTheme.textMuted,
-              fontSize: 12,
-              height: 1.4,
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: ActifyTheme.surface,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: ActifyTheme.outline),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: ActifyTheme.textMuted, size: 19),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: ActifyTheme.textMuted,
+                fontSize: 12,
+                height: 1.5,
+              ),
             ),
           ),
-        ),
-        trailing: const Icon(
-          Icons.arrow_forward_rounded,
-          color: ActifyTheme.textMuted,
-          size: 17,
-        ),
+        ],
       ),
     );
   }
