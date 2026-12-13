@@ -45,6 +45,21 @@ def test_task_duration_must_be_positive():
     assert response.status_code == 422
 
 
+def test_create_rejects_invalid_deadline():
+    response = client.post(
+        "/api/tasks/", json={"title": "Invalid deadline", "deadline": "next Friday"}
+    )
+    assert response.status_code == 422
+
+
+def test_update_rejects_invalid_deadline():
+    task = create_sample_task()
+    response = client.patch(
+        f"/api/tasks/{task['id']}", json={"deadline": "not-a-date"}
+    )
+    assert response.status_code == 422
+
+
 def test_get_update_and_complete_task():
     task = create_sample_task()
     task_id = task["id"]
@@ -59,6 +74,29 @@ def test_get_update_and_complete_task():
     assert updated.status_code == 200
     assert updated.json()["task"]["title"] == "Updated assignment"
     assert updated.json()["task"]["status"] == "completed"
+    assert updated.json()["task"]["progress"] == 100
+
+
+def test_marking_task_completed_sets_progress_to_100():
+    task = create_sample_task()
+    response = client.patch(
+        f"/api/tasks/{task['id']}", json={"status": "completed"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["task"]["status"] == "completed"
+    assert response.json()["task"]["progress"] == 100
+
+
+def test_lowering_progress_reopens_completed_task():
+    task = create_sample_task()
+    client.patch(f"/api/tasks/{task['id']}", json={"progress": 100})
+
+    response = client.patch(f"/api/tasks/{task['id']}", json={"progress": 40})
+
+    assert response.status_code == 200
+    assert response.json()["task"]["status"] == "in_progress"
+    assert response.json()["task"]["progress"] == 40
 
 
 def test_update_rejects_invalid_status():
