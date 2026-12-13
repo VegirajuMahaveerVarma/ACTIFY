@@ -10,6 +10,23 @@ router = APIRouter()
 _TASKS: list[dict] = []
 
 
+def _validate_deadline(value: str | None) -> str | None:
+    """Accept ISO-8601 deadlines and reject ambiguous malformed strings."""
+    if value is None:
+        return None
+
+    value = value.strip()
+    if not value:
+        raise ValueError("deadline cannot be blank; use null when no deadline is set")
+
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("deadline must be a valid ISO-8601 date or datetime") from exc
+
+    return value
+
+
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
@@ -29,6 +46,11 @@ class TaskCreate(BaseModel):
         if not value:
             raise ValueError("title cannot be blank")
         return value
+
+    @field_validator("deadline")
+    @classmethod
+    def deadline_must_be_valid(cls, value: str | None) -> str | None:
+        return _validate_deadline(value)
 
 
 class TaskUpdate(BaseModel):
@@ -51,6 +73,11 @@ class TaskUpdate(BaseModel):
             if not value:
                 raise ValueError("title cannot be blank")
         return value
+
+    @field_validator("deadline")
+    @classmethod
+    def deadline_must_be_valid(cls, value: str | None) -> str | None:
+        return _validate_deadline(value)
 
     @field_validator("status")
     @classmethod
@@ -110,10 +137,16 @@ def update_task(task_id: str, payload: TaskUpdate):
     task = _find_task(task_id)
     changes = payload.model_dump(exclude_unset=True)
     task.update(changes)
-    if task.get("progress") == 100:
+
+    # Keep completion and progress consistent for both status- and
+    # progress-driven updates. Reopening a task requires lowering progress.
+    if changes.get("status") == "completed":
+        task["progress"] = 100
+    elif task.get("progress") == 100:
         task["status"] = "completed"
-    elif "progress" in changes and task.get("status") == "completed":
+    elif "progress" in changes and "status" not in changes:
         task["status"] = "in_progress" if task["progress"] > 0 else "pending"
+
     _apply_priority(task)
     return {"task": task}
 
