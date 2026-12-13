@@ -50,15 +50,16 @@ Task creation returns a UUID, status, creation timestamp, priority score (0-100)
 ### Update example
 
 ```json
-{"progress": 100, "status": "completed"}
+{"progress": 100}
 ```
 
-Updates accept only supplied fields. Progress at 100 automatically marks the task completed. Valid statuses are `pending`, `in_progress`, and `completed`. Priority is recalculated after an update.
+Updates accept only supplied fields. Progress at 100 automatically marks the task completed. Setting status to `completed` also sets progress to 100. Lowering progress on a completed task reopens it as `in_progress` or `pending`. Valid statuses are `pending`, `in_progress`, and `completed`. Priority is recalculated after an update.
 
 ### Validation
 
 - title: non-blank, 1-200 characters
 - description: at most 2,000 characters
+- deadline: null or a valid ISO-8601 date/datetime
 - estimated_minutes: 1-1,440
 - importance and progress: 0-100
 - dependency_count: non-negative integer
