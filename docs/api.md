@@ -22,12 +22,26 @@ All task routes use `/api/tasks`.
 
 | Method | Route | Purpose |
 |---|---|---|
-| GET | `/` | List all in-memory tasks |
+| GET | `/` | List tasks, with optional filters |
 | POST | `/` | Create a task and calculate priority |
 | GET | `/{task_id}` | Retrieve one task |
 | PATCH | `/{task_id}` | Update supplied task fields |
 | DELETE | `/{task_id}` | Delete a task |
 | POST | `/score` | Calculate priority without saving |
+
+### List filters
+
+Optional query parameters can be combined:
+
+| Parameter | Accepted values | Behavior |
+|---|---|---|
+| `status` | `pending`, `in_progress`, `completed` | Match task status |
+| `priority` | `low`, `medium`, `high` | Match calculated priority label |
+| `category` | Non-empty text, up to 80 characters | Case-insensitive exact category match |
+
+Example: `GET /api/tasks/?status=pending&category=college`
+
+The response includes `tasks` and `count`. Invalid filter values return HTTP 422.
 
 ### Create example
 

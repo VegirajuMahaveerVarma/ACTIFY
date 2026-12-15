@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from app.services.priority_service import calculate_priority
@@ -14,16 +14,13 @@ def _validate_deadline(value: str | None) -> str | None:
     """Accept ISO-8601 deadlines and reject ambiguous malformed strings."""
     if value is None:
         return None
-
     value = value.strip()
     if not value:
         raise ValueError("deadline cannot be blank; use null when no deadline is set")
-
     try:
         datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
         raise ValueError("deadline must be a valid ISO-8601 date or datetime") from exc
-
     return value
 
 
@@ -110,8 +107,26 @@ def _apply_priority(task: dict) -> None:
 
 
 @router.get("/")
-def list_tasks():
-    return {"tasks": _TASKS}
+def list_tasks(
+    status: str | None = Query(default=None, pattern="^(pending|in_progress|completed)$"),
+    priority: str | None = Query(default=None, pattern="^(low|medium|high)$"),
+    category: str | None = Query(default=None, min_length=1, max_length=80),
+):
+    """List tasks, optionally filtered by status, calculated priority, or category."""
+    tasks = _TASKS
+    if status is not None:
+        tasks = [task for task in tasks if task["status"] == status]
+    if priority is not None:
+        tasks = [task for task in tasks if task["priority_label"] == priority]
+    if category is not None:
+        normalized_category = category.strip().casefold()
+        if not normalized_category:
+            raise HTTPException(status_code=422, detail="category cannot be blank")
+        tasks = [
+            task for task in tasks
+            if task.get("category", "").casefold() == normalized_category
+        ]
+    return {"tasks": tasks, "count": len(tasks)}
 
 
 @router.post("/")
@@ -137,16 +152,12 @@ def update_task(task_id: str, payload: TaskUpdate):
     task = _find_task(task_id)
     changes = payload.model_dump(exclude_unset=True)
     task.update(changes)
-
-    # Keep completion and progress consistent for both status- and
-    # progress-driven updates. Reopening a task requires lowering progress.
     if changes.get("status") == "completed":
         task["progress"] = 100
     elif task.get("progress") == 100:
         task["status"] = "completed"
     elif "progress" in changes and "status" not in changes:
         task["status"] = "in_progress" if task["progress"] > 0 else "pending"
-
     _apply_priority(task)
     return {"task": task}
 
@@ -160,11 +171,10 @@ def delete_task(task_id: str):
 
 @router.post("/score")
 def score_task(payload: TaskCreate):
-    result = calculate_priority(
+    return calculate_priority(
         deadline=payload.deadline,
         importance=payload.importance,
         estimated_minutes=payload.estimated_minutes,
         progress=payload.progress,
         dependency_count=payload.dependency_count,
     )
-    return result
