@@ -123,7 +123,12 @@ def test_list_tasks_can_filter_by_status():
 
 def test_list_tasks_can_filter_by_calculated_priority():
     high = client.post(
-        "/api/tasks/", json={"title": "Urgent task", "importance": 100}
+        "/api/tasks/",
+        json={
+            "title": "Urgent task",
+            "deadline": "2020-01-01T00:00:00Z",
+            "importance": 100,
+        },
     ).json()["task"]
     client.post(
         "/api/tasks/",
