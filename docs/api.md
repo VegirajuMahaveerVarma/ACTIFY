@@ -22,14 +22,14 @@ All task routes use `/api/tasks`.
 
 | Method | Route | Purpose |
 |---|---|---|
-| GET | `/` | List tasks, with optional filters |
+| GET | `/` | List tasks, with optional filters and pagination |
 | POST | `/` | Create a task and calculate priority |
 | GET | `/{task_id}` | Retrieve one task |
 | PATCH | `/{task_id}` | Update supplied task fields |
 | DELETE | `/{task_id}` | Delete a task |
 | POST | `/score` | Calculate priority without saving |
 
-### List filters
+### List filters and pagination
 
 Optional query parameters can be combined:
 
@@ -38,10 +38,18 @@ Optional query parameters can be combined:
 | `status` | `pending`, `in_progress`, `completed` | Match task status |
 | `priority` | `low`, `medium`, `high` | Match calculated priority label |
 | `category` | Non-empty text, up to 80 characters | Case-insensitive exact category match |
+| `page` | Integer, 1 or greater | 1-based page number; defaults to 1 |
+| `page_size` | Integer, 1-100 | Number of tasks per page; defaults to 20 |
 
-Example: `GET /api/tasks/?status=pending&category=college`
+Example: `GET /api/tasks/?status=pending&category=college&page=1&page_size=20`
 
-The response includes `tasks` and `count`. Invalid filter values return HTTP 422.
+The response contains:
+- `tasks`: tasks on the requested page
+- `count`: number of tasks in this page
+- `total`: total number of tasks matching the filters, across all pages
+- `page` and `page_size`: pagination values used
+
+An empty page beyond the available results returns an empty `tasks` list and `count: 0`, while `total` still reports the matching result count. Invalid filter or pagination values return HTTP 422.
 
 ### Create example
 
