@@ -111,8 +111,10 @@ def list_tasks(
     status: str | None = Query(default=None, pattern="^(pending|in_progress|completed)$"),
     priority: str | None = Query(default=None, pattern="^(low|medium|high)$"),
     category: str | None = Query(default=None, min_length=1, max_length=80),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
 ):
-    """List tasks, optionally filtered by status, calculated priority, or category."""
+    """List tasks with optional filters and bounded page-based pagination."""
     tasks = _TASKS
     if status is not None:
         tasks = [task for task in tasks if task["status"] == status]
@@ -126,7 +128,17 @@ def list_tasks(
             task for task in tasks
             if task.get("category", "").casefold() == normalized_category
         ]
-    return {"tasks": tasks, "count": len(tasks)}
+
+    total = len(tasks)
+    start = (page - 1) * page_size
+    page_tasks = tasks[start:start + page_size]
+    return {
+        "tasks": page_tasks,
+        "count": len(page_tasks),
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 @router.post("/")

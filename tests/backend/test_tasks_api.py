@@ -30,6 +30,7 @@ def test_create_and_list_task():
     assert listed.status_code == 200
     assert listed.json()["tasks"][0]["id"] == task["id"]
     assert listed.json()["count"] == 1
+    assert listed.json()["total"] == 1
 
 
 def test_task_title_cannot_be_empty_or_whitespace():
@@ -169,3 +170,31 @@ def test_list_task_filters_can_be_combined():
 def test_list_tasks_rejects_invalid_filters(params):
     response = client.get("/api/tasks/", params=params)
     assert response.status_code == 422
+
+
+def test_list_tasks_supports_pagination():
+    for title in ("Task one", "Task two", "Task three"):
+        response = client.post("/api/tasks/", json={"title": title})
+        assert response.status_code == 200
+
+    first_page = client.get("/api/tasks/", params={"page": 1, "page_size": 2})
+    second_page = client.get("/api/tasks/", params={"page": 2, "page_size": 2})
+
+    assert first_page.status_code == 200
+    assert second_page.status_code == 200
+    assert [task["title"] for task in first_page.json()["tasks"]] == [
+        "Task one", "Task two"
+    ]
+    assert [task["title"] for task in second_page.json()["tasks"]] == ["Task three"]
+    assert first_page.json()["count"] == 2
+    assert first_page.json()["total"] == 3
+    assert second_page.json()["total"] == 3
+    assert second_page.json()["page"] == 2
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"page": 0}, {"page_size": 0}, {"page_size": 101}],
+)
+def test_list_tasks_rejects_invalid_pagination(params):
+    assert client.get("/api/tasks/", params=params).status_code == 422
