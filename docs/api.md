@@ -88,6 +88,10 @@ Updates accept only supplied fields. Progress at 100 automatically marks the tas
 
 Unknown task IDs return HTTP 404; invalid input returns HTTP 422.
 
+## Database and authentication status
+
+The versioned Supabase schema and RLS migration are documented in [database setup](database.md). They are not yet connected to the FastAPI task endpoints. Task API data remains in-memory until authenticated, user-scoped persistence is implemented.
+
 ## Schedule
 
 `GET /api/schedule/` currently returns an empty schedule. Scheduling is not yet connected to stored tasks.
@@ -95,6 +99,6 @@ Unknown task IDs return HTTP 404; invalid input returns HTTP 422.
 ## Known limitations / next work
 
 - In-memory task storage is temporary and not suitable for multiple workers.
-- Authentication and per-user authorization are not implemented.
-- Supabase/PostgreSQL persistence and migrations remain pending.
+- Authentication and per-user authorization are not implemented in the API.
+- Supabase/PostgreSQL schema and RLS groundwork exist, but API persistence remains pending.
 - Scheduling endpoint integration and mobile task-management screens remain pending.
