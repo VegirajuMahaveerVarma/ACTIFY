@@ -85,6 +85,7 @@ Updates accept only supplied fields. Progress at 100 automatically marks the tas
 - estimated_minutes: 1-1,440
 - importance and progress: 0-100
 - dependency_count: non-negative integer
+- priority: one of `low`, `medium`, or `high` on create and update
 
 Unknown task IDs return HTTP 404; invalid input returns HTTP 422.
 

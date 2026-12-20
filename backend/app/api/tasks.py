@@ -24,6 +24,13 @@ def _validate_deadline(value: str | None) -> str | None:
     return value
 
 
+def _validate_priority(value: str | None) -> str | None:
+    """Restrict persisted priority values to the database-supported labels."""
+    if value is not None and value not in {"low", "medium", "high"}:
+        raise ValueError("priority must be low, medium, or high")
+    return value
+
+
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
@@ -48,6 +55,11 @@ class TaskCreate(BaseModel):
     @classmethod
     def deadline_must_be_valid(cls, value: str | None) -> str | None:
         return _validate_deadline(value)
+
+    @field_validator("priority")
+    @classmethod
+    def priority_must_be_valid(cls, value: str) -> str:
+        return _validate_priority(value)
 
 
 class TaskUpdate(BaseModel):
@@ -75,6 +87,11 @@ class TaskUpdate(BaseModel):
     @classmethod
     def deadline_must_be_valid(cls, value: str | None) -> str | None:
         return _validate_deadline(value)
+
+    @field_validator("priority")
+    @classmethod
+    def priority_must_be_valid(cls, value: str | None) -> str | None:
+        return _validate_priority(value)
 
     @field_validator("status")
     @classmethod
