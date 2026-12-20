@@ -45,6 +45,22 @@ def test_task_duration_must_be_positive():
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize("priority", ["urgent", "critical", ""])
+def test_create_rejects_unsupported_priority(priority):
+    response = client.post(
+        "/api/tasks/", json={"title": "Invalid priority", "priority": priority}
+    )
+    assert response.status_code == 422
+
+
+def test_create_accepts_supported_priority_values():
+    for priority in ("low", "medium", "high"):
+        response = client.post(
+            "/api/tasks/", json={"title": f"{priority} task", "priority": priority}
+        )
+        assert response.status_code == 200
+
+
 def test_create_rejects_invalid_deadline():
     response = client.post(
         "/api/tasks/", json={"title": "Invalid deadline", "deadline": "next Friday"}
@@ -95,6 +111,24 @@ def test_update_rejects_invalid_status():
     task = create_sample_task()
     response = client.patch(f"/api/tasks/{task['id']}", json={"status": "unknown"})
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("priority", ["urgent", "critical", ""])
+def test_update_rejects_unsupported_priority(priority):
+    task = create_sample_task()
+    response = client.patch(
+        f"/api/tasks/{task['id']}", json={"priority": priority}
+    )
+    assert response.status_code == 422
+
+
+def test_update_accepts_supported_priority_values():
+    task = create_sample_task()
+    for priority in ("low", "medium", "high"):
+        response = client.patch(
+            f"/api/tasks/{task['id']}", json={"priority": priority}
+        )
+        assert response.status_code == 200
 
 
 def test_delete_task_and_return_404_afterwards():
