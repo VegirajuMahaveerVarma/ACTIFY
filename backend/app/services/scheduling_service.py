@@ -19,11 +19,7 @@ def schedule_tasks(
     start: datetime,
     available_minutes: int,
 ) -> dict[str, list[dict]]:
-    """Build a deterministic, non-overlapping schedule within a time budget.
-
-    Completed tasks are ignored. Tasks that do not fit in the remaining
-    budget are returned as unscheduled rather than being silently shortened.
-    """
+    """Build a deterministic schedule without truncating tasks or missing deadlines."""
     if start.tzinfo is None or start.utcoffset() is None:
         raise ValueError("start must be timezone-aware")
     if available_minutes < 1:
@@ -49,7 +45,11 @@ def schedule_tasks(
     remaining = available_minutes
 
     for task in ordered:
-        duration = int(task.get("estimated_minutes", 30))
+        try:
+            duration = int(task.get("estimated_minutes", 30))
+        except (TypeError, ValueError):
+            duration = 0
+
         if duration < 1:
             unscheduled.append({**task, "schedule_reason": "invalid_duration"})
             continue
@@ -58,6 +58,13 @@ def schedule_tasks(
             continue
 
         end = cursor + timedelta(minutes=duration)
+        deadline = task.get("deadline")
+        if deadline:
+            due = _deadline_key(task)
+            if due != datetime.max.replace(tzinfo=timezone.utc) and end > due:
+                unscheduled.append({**task, "schedule_reason": "deadline_conflict"})
+                continue
+
         scheduled.append({
             **task,
             "start": cursor.isoformat(),
