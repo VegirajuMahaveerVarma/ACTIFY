@@ -4,11 +4,13 @@ import '../../app/theme.dart';
 import '../../models/task.dart';
 import '../../services/api_service.dart';
 import '../capture/capture_screen.dart';
+import '../schedule/schedule_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.apiService});
+  const HomeScreen({super.key, this.apiService, this.onSignOut});
 
   final ApiService? apiService;
+  final Future<void> Function()? onSignOut;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -125,6 +127,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openSchedule() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ScheduleScreen(apiService: _api),
+      ),
+    );
+  }
+
   Future<void> _openCapture() async {
     final saved = await Navigator.push<bool>(
       context,
@@ -153,10 +164,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Plan my day',
+            onPressed: () => _openSchedule(),
+            icon: const Icon(Icons.calendar_month_rounded),
+          ),
+          IconButton(
             tooltip: 'Refresh tasks',
             onPressed: _isLoading ? null : _loadTasks,
             icon: const Icon(Icons.refresh_rounded),
           ),
+          if (widget.onSignOut != null)
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: widget.onSignOut,
+              icon: const Icon(Icons.logout_rounded),
+            ),
           const Padding(
             padding: EdgeInsets.only(right: 18),
             child: Row(
@@ -245,18 +267,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 16),
                           const _CaptureChoice(
                             icon: Icons.edit_note_rounded,
-                            title: 'Write a note',
-                            subtitle: 'An idea, task, or reminder',
-                          ),
-                          const _CaptureChoice(
-                            icon: Icons.mic_none_rounded,
-                            title: 'Record a voice note',
-                            subtitle: 'Coming soon',
-                          ),
-                          const _CaptureChoice(
-                            icon: Icons.image_outlined,
-                            title: 'Add an image',
-                            subtitle: 'Coming soon',
+                            title: 'Write or dictate a task',
+                            subtitle: 'Type a note or use speech-to-text',
                           ),
                           const SizedBox(height: 18),
                           SizedBox(

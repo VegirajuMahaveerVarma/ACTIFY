@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
 import '../../services/api_service.dart';
+import '../../services/voice_service.dart';
 
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({super.key, this.apiService});
@@ -15,6 +16,8 @@ class CaptureScreen extends StatefulWidget {
 class _CaptureScreenState extends State<CaptureScreen> {
   late final ApiService _api;
   final TextEditingController _inputController = TextEditingController();
+  final VoiceService _voice = VoiceService();
+  bool _isListening = false;
   bool _isSubmitting = false;
   String? _error;
 
@@ -70,6 +73,18 @@ class _CaptureScreenState extends State<CaptureScreen> {
               alignLabelWithHint: true,
             ),
           ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _isListening || _isSubmitting ? null : _recordVoice,
+            icon: _isListening
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.mic_none_rounded),
+            label: Text(_isListening ? 'Listening for 5 seconds...' : 'Dictate a task'),
+          ),
           const SizedBox(height: 14),
           if (_error != null) ...[
             Text(
@@ -99,6 +114,34 @@ class _CaptureScreenState extends State<CaptureScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _recordVoice() async {
+    setState(() {
+      _isListening = true;
+      _error = null;
+    });
+    try {
+      final transcript = await _voice.listenOnce();
+      if (!mounted) return;
+      if (transcript.trim().isEmpty) {
+        setState(() => _error = 'No speech was detected. Try again or type your note.');
+      } else {
+        final current = _inputController.text.trim();
+        _inputController.text = current.isEmpty
+            ? transcript.trim()
+            : '$current ${transcript.trim()}';
+        _inputController.selection = TextSelection.fromPosition(
+          TextPosition(offset: _inputController.text.length),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Voice input is unavailable. Check microphone permission or type your note.');
+      }
+    } finally {
+      if (mounted) setState(() => _isListening = false);
+    }
   }
 
   Future<void> _extractTask() async {
