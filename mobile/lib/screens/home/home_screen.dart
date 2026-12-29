@@ -267,18 +267,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 16),
                           const _CaptureChoice(
                             icon: Icons.edit_note_rounded,
-                            title: 'Write a note',
-                            subtitle: 'An idea, task, or reminder',
-                          ),
-                          const _CaptureChoice(
-                            icon: Icons.mic_none_rounded,
-                            title: 'Record a voice note',
-                            subtitle: 'Coming soon',
-                          ),
-                          const _CaptureChoice(
-                            icon: Icons.image_outlined,
-                            title: 'Add an image',
-                            subtitle: 'Coming soon',
+                            title: 'Write or dictate a task',
+                            subtitle: 'Type a note or use speech-to-text',
                           ),
                           const SizedBox(height: 18),
                           SizedBox(
