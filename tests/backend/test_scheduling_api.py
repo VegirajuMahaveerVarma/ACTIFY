@@ -30,8 +30,9 @@ def add_task(title, duration, score, status="pending", deadline=None):
     )
     assert response.status_code == 200
     task = response.json()["task"]
-    task["priority_score"] = score
-    task["status"] = status
+    # The in-memory API store is the scheduler's source of truth.
+    _TASKS[-1]["priority_score"] = score
+    _TASKS[-1]["status"] = status
     return task
 
 
