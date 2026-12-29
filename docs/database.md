@@ -1,27 +1,41 @@
 # ACTIFY database setup
 
-ACTIFY targets Supabase (PostgreSQL). The SQL in this directory is deliberately split into a baseline schema and versioned migrations.
+ACTIFY uses Supabase Auth and PostgreSQL through the PostgREST API.
 
 ## Apply the schema
 
 1. Create a Supabase project.
 2. Open the project's SQL Editor.
-3. Run `database/schema.sql` once to create the initial tables.
-4. Run migrations in filename order from `database/migrations/`.
-5. Verify that Row Level Security (RLS) is enabled on `profiles`, `tasks`, `schedule_items`, and `activities`.
+3. Run `database/schema.sql`.
+4. Run `database/migrations/001_secure_user_data.sql`.
+5. Confirm RLS is enabled for `profiles`, `tasks`, `schedule_items` and `activities`.
 
-## Migration 001: user-scoped data
+The migration adds priority-engine fields and constraints, auth-user foreign keys, indexes, an updated-at trigger and row-level security policies. Users can only access rows whose `user_id` matches their authenticated Supabase identity.
 
-`001_secure_user_data.sql` adds task fields used by the priority engine, timestamps and constraints, foreign keys to Supabase Auth users, indexes, and RLS policies.
+## Backend configuration
 
-The policies use the authenticated user's JWT identity (`auth.uid()`). Schedule rows are additionally checked against ownership of their parent task. The migration grants table access to the `authenticated` role and revokes it from `anon`.
+Set these server-side environment variables:
 
-## Important current limitation
+- `SUPABASE_URL`: project URL.
+- `SUPABASE_ANON_KEY`: anon/publishable key (the backend also accepts the legacy `SUPABASE_KEY` variable).
 
-This migration is database groundwork only. The current FastAPI task endpoints still use in-memory storage and do not authenticate requests or attach a verified user ID. **Do not connect the API using a Supabase service-role key or expose persistent task routes until authentication and user-scoped authorization are implemented.** A service-role key bypasses RLS and must never be placed in the Flutter app.
+Do not set a service-role key for normal task traffic. The API verifies incoming bearer tokens through `/auth/v1/user` and sends the user's token to PostgREST. RLS therefore remains active for every data operation.
 
-The next backend milestone is to verify Supabase access tokens, derive the user ID from the verified token (never from a client-supplied body field), and use a user-scoped repository. Until that work is complete, the existing API remains an in-memory prototype.
+## Mobile configuration
 
-## Local secrets
+Pass the same project URL and anon/publishable key through Flutter compile-time defines. The Supabase Flutter SDK manages sign-up, sign-in and session refresh. The API client attaches the current access token to task and schedule requests.
 
-Keep credentials in an untracked `.env` file. Never commit a real Supabase key. Use the publishable/anon key only with authenticated user JWTs and RLS; reserve service-role credentials for trusted administrative jobs that intentionally bypass RLS.
+The anon key is a public client key and may be embedded in the app. It is not a substitute for RLS, and must never be confused with the service-role secret.
+
+## Development mode
+
+When the backend has no Supabase URL/key and `ACTIFY_ENV=development`, it uses a local in-memory store. Tasks are not durable in this mode. When deploying, set `ACTIFY_ENV=production`; task routes then refuse access unless Supabase authentication and storage are configured.
+
+## Operational notes
+
+- Apply migrations before enabling Supabase mode.
+- Enable email confirmation in Supabase Auth according to the product's registration policy.
+- Configure allowed redirect URLs for the mobile app if using email confirmation links.
+- Keep credentials out of Git, logs, screenshots and mobile source files.
+- Use backups and database retention settings in the Supabase project.
+- Test two separate accounts to verify data isolation before inviting users.
