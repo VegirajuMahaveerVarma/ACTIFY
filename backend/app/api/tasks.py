@@ -1,13 +1,20 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.config import settings
+from app.core.security import AuthContext, get_auth_context
+from app.database.repository import SupabaseTaskRepository
 from app.services.priority_service import calculate_priority
 
 router = APIRouter()
 _TASKS: list[dict] = []
+
+
+def _repository(auth: AuthContext) -> SupabaseTaskRepository | None:
+    return SupabaseTaskRepository(auth) if settings.supabase_enabled else None
 
 
 def _validate_deadline(value: str | None) -> str | None:
@@ -25,7 +32,6 @@ def _validate_deadline(value: str | None) -> str | None:
 
 
 def _validate_priority(value: str | None) -> str | None:
-    """Restrict persisted priority values to the database-supported labels."""
     if value is not None and value not in {"low", "medium", "high"}:
         raise ValueError("priority must be low, medium, or high")
     return value
@@ -38,7 +44,7 @@ class TaskCreate(BaseModel):
     priority: str = "medium"
     estimated_minutes: int = Field(default=30, ge=1, le=1440)
     category: str = Field(default="general", max_length=80)
-    source: str = "manual"
+    source: str = Field(default="manual", max_length=40)
     importance: int = Field(default=50, ge=0, le=100)
     progress: int = Field(default=0, ge=0, le=100)
     dependency_count: int = Field(default=0, ge=0)
@@ -123,6 +129,11 @@ def _apply_priority(task: dict) -> None:
     })
 
 
+def list_user_tasks(auth: AuthContext) -> list[dict]:
+    repository = _repository(auth)
+    return repository.list_tasks() if repository else list(_TASKS)
+
+
 @router.get("/")
 def list_tasks(
     status: str | None = Query(default=None, pattern="^(pending|in_progress|completed)$"),
@@ -130,9 +141,9 @@ def list_tasks(
     category: str | None = Query(default=None, min_length=1, max_length=80),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    auth: AuthContext = Depends(get_auth_context),
 ):
-    """List tasks with optional filters and bounded page-based pagination."""
-    tasks = _TASKS
+    tasks = list_user_tasks(auth)
     if status is not None:
         tasks = [task for task in tasks if task["status"] == status]
     if priority is not None:
@@ -159,7 +170,7 @@ def list_tasks(
 
 
 @router.post("/")
-def create_task(payload: TaskCreate):
+def create_task(payload: TaskCreate, auth: AuthContext = Depends(get_auth_context)):
     task = payload.model_dump()
     task.update({
         "id": str(uuid4()),
@@ -167,18 +178,35 @@ def create_task(payload: TaskCreate):
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
     _apply_priority(task)
-    _TASKS.append(task)
+
+    repository = _repository(auth)
+    if repository:
+        task = repository.create_task(task)
+    else:
+        _TASKS.append(task)
     return {"task": task}
 
 
 @router.get("/{task_id}")
-def get_task(task_id: str):
-    return {"task": _find_task(task_id)}
+def get_task(task_id: str, auth: AuthContext = Depends(get_auth_context)):
+    repository = _repository(auth)
+    task = repository.get_task(task_id) if repository else _find_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"task": task}
 
 
 @router.patch("/{task_id}")
-def update_task(task_id: str, payload: TaskUpdate):
-    task = _find_task(task_id)
+def update_task(
+    task_id: str,
+    payload: TaskUpdate,
+    auth: AuthContext = Depends(get_auth_context),
+):
+    repository = _repository(auth)
+    task = repository.get_task(task_id) if repository else _find_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
     changes = payload.model_dump(exclude_unset=True)
     task.update(changes)
     if changes.get("status") == "completed":
@@ -188,13 +216,22 @@ def update_task(task_id: str, payload: TaskUpdate):
     elif "progress" in changes and "status" not in changes:
         task["status"] = "in_progress" if task["progress"] > 0 else "pending"
     _apply_priority(task)
+
+    if repository:
+        task = repository.update_task(task_id, task)
     return {"task": task}
 
 
 @router.delete("/{task_id}")
-def delete_task(task_id: str):
-    task = _find_task(task_id)
-    _TASKS.remove(task)
+def delete_task(task_id: str, auth: AuthContext = Depends(get_auth_context)):
+    repository = _repository(auth)
+    if repository:
+        deleted = repository.delete_task(task_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Task not found")
+    else:
+        task = _find_task(task_id)
+        _TASKS.remove(task)
     return {"deleted": True, "id": task_id}
 
 
