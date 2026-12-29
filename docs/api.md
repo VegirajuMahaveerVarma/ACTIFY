@@ -1,105 +1,81 @@
 # ACTIFY API
 
-The API is an early MVP. Tasks currently live in process memory and are cleared when the backend restarts. Authentication and persistent storage are not implemented.
+Base URL for local development: `http://127.0.0.1:8000`. Interactive OpenAPI documentation is available at `/docs`.
+
+## Authentication and storage modes
+
+When the backend has both `SUPABASE_URL` and `SUPABASE_ANON_KEY`, every task and schedule route requires:
+
+```
+Authorization: Bearer <Supabase access token>
+```
+
+The backend validates the token through Supabase Auth and scopes PostgREST reads/writes to the returned user ID. RLS policies provide an additional data-isolation boundary.
+
+Without Supabase credentials, development mode uses in-memory storage for local evaluation. Data is lost when the backend restarts. Set `ACTIFY_ENV=production` to prevent task access without Supabase configuration.
 
 ## Health
 
-`GET /health`
+- `GET /health` — service health check.
 
-Returns `{"status": "ok", "service": "actify-api"}`.
+## AI extraction
 
-## AI task extraction
+- `POST /api/ai/extract-task`
 
-`POST /api/ai/extract-task`
+Request:
 
-Request: `{"input": "Complete the DAA assignment by Friday"}`.
+```json
+{"input": "Finish the machine learning assignment by Friday"}
+```
 
-Returns an extracted task draft. When Gemini is unavailable or not configured, the backend returns a basic fallback draft. Review extracted details before saving; the fallback does not infer missing commitments.
+Returns a structured, editable task draft. Input must contain 1–5,000 characters. Gemini is used when `GEMINI_API_KEY` is configured; otherwise a safe fallback draft is returned. The fallback does not invent a deadline.
 
 ## Tasks
 
-All task routes use `/api/tasks`.
+All routes use `/api/tasks`.
 
 | Method | Route | Purpose |
-|---|---|---|
-| GET | `/` | List tasks, with optional filters and pagination |
+| --- | --- | --- |
+| GET | `/` | List tasks with filters and pagination |
 | POST | `/` | Create a task and calculate priority |
-| GET | `/{task_id}` | Retrieve one task |
-| PATCH | `/{task_id}` | Update supplied task fields |
-| DELETE | `/{task_id}` | Delete a task |
+| GET | `/{task_id}` | Retrieve one task belonging to the authenticated user |
+| PATCH | `/{task_id}` | Update task fields and recalculate priority |
+| DELETE | `/{task_id}` | Delete a task belonging to the authenticated user |
 | POST | `/score` | Calculate priority without saving |
 
-### List filters and pagination
+Supported list query parameters: `status` (pending/in_progress/completed), `priority` (low/medium/high), `category` (case-insensitive exact match), `page` (>=1), and `page_size` (1–100). The response includes `tasks`, page `count`, filtered `total`, `page` and `page_size`.
 
-Optional query parameters can be combined:
+Task fields include title, description, deadline, estimated duration, category, source, importance, progress, dependency count and status. Priority score/label/reason are calculated by the backend.
 
-| Parameter | Accepted values | Behavior |
-|---|---|---|
-| `status` | `pending`, `in_progress`, `completed` | Match task status |
-| `priority` | `low`, `medium`, `high` | Match calculated priority label |
-| `category` | Non-empty text, up to 80 characters | Case-insensitive exact category match |
-| `page` | Integer, 1 or greater | 1-based page number; defaults to 1 |
-| `page_size` | Integer, 1-100 | Number of tasks per page; defaults to 20 |
+## Planning
 
-Example: `GET /api/tasks/?status=pending&category=college&page=1&page_size=20`
+- `POST /api/schedule/generate` — build a schedule for unfinished tasks.
+- `POST /api/schedule/replan` — rebuild a plan and compare it with the previous scheduled task IDs.
+- `GET /api/schedule/next-action?available_minutes=60` — return the next task that fits the requested time window.
+- `GET /api/schedule/` — endpoint discovery message; use the POST routes to generate a plan.
 
-The response contains:
-- `tasks`: tasks on the requested page
-- `count`: number of tasks in this page
-- `total`: total number of tasks matching the filters, across all pages
-- `page` and `page_size`: pagination values used
-
-An empty page beyond the available results returns an empty `tasks` list and `count: 0`, while `total` still reports the matching result count. Invalid filter or pagination values return HTTP 422.
-
-### Create example
+Schedule request:
 
 ```json
 {
-  "title": "Complete the DAA assignment",
-  "description": "Finish and review the assignment",
-  "deadline": null,
-  "estimated_minutes": 60,
-  "importance": 80,
-  "progress": 0,
-  "dependency_count": 0,
-  "category": "college",
-  "source": "manual"
+  "start_at": "2026-12-29T09:00:00Z",
+  "available_minutes": 180
 }
 ```
 
-Task creation returns a UUID, status, creation timestamp, priority score (0-100), priority label (low/medium/high), and explanation.
+`start_at` must include a timezone. `available_minutes` must be between 1 and 1,440. The response contains scheduled tasks with start/end timestamps, unscheduled tasks with reasons (`insufficient_time`, `deadline_conflict`, `invalid_duration`), the Next Best Action, available minutes and scheduled minutes.
 
-### Update example
+Replan request adds:
 
 ```json
-{"progress": 100}
+{"previous_schedule_ids": ["task-uuid-1", "task-uuid-2"]}
 ```
 
-Updates accept only supplied fields. Progress at 100 automatically marks the task completed. Setting status to `completed` also sets progress to 100. Lowering progress on a completed task reopens it as `in_progress` or `pending`. Valid statuses are `pending`, `in_progress`, and `completed`. Priority is recalculated after an update.
+The response includes `changes.added`, `changes.removed` and `changes.retained`.
 
-### Validation
+## Error behavior
 
-- title: non-blank, 1-200 characters
-- description: at most 2,000 characters
-- deadline: null or a valid ISO-8601 date/datetime
-- estimated_minutes: 1-1,440
-- importance and progress: 0-100
-- dependency_count: non-negative integer
-- priority: one of `low`, `medium`, or `high` on create and update
-
-Unknown task IDs return HTTP 404; invalid input returns HTTP 422.
-
-## Database and authentication status
-
-The versioned Supabase schema and RLS migration are documented in [database setup](database.md). They are not yet connected to the FastAPI task endpoints. Task API data remains in-memory until authenticated, user-scoped persistence is implemented.
-
-## Schedule
-
-`GET /api/schedule/` currently returns an empty schedule. Scheduling is not yet connected to stored tasks.
-
-## Known limitations / next work
-
-- In-memory task storage is temporary and not suitable for multiple workers.
-- Authentication and per-user authorization are not implemented in the API.
-- Supabase/PostgreSQL schema and RLS groundwork exist, but API persistence remains pending.
-- Scheduling endpoint integration and mobile task-management screens remain pending.
+- HTTP 422: invalid request fields or parameters.
+- HTTP 401: missing, invalid or expired bearer token when Supabase mode is enabled.
+- HTTP 404: task does not exist or does not belong to the authenticated user.
+- HTTP 502/503: persistence or authentication provider unavailable.
